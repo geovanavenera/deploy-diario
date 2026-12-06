@@ -1,0 +1,16 @@
+# ambiente virtual
+.venv/
+
+# senhas e variáveis
+.env
+
+# dados crus da Bronze
+data/
+
+# cache do Python e dos testes
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# configurações do Claude Code
+.claude/
