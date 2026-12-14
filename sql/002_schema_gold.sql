@@ -16,7 +16,7 @@ CREATE SCHEMA IF NOT EXISTS gold;
 -- 1) sources: de onde veio cada dado
 --    code = o mesmo valor da coluna "fonte" da Silver ('agenda_tech_brasil')
 -- ---------------------------------------------------------------------
-CREATE TABLE gold.sources (
+CREATE TABLE IF NOT EXISTS gold.sources (
     id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     code              text        NOT NULL UNIQUE,        -- 'agenda_tech_brasil'
     name              text        NOT NULL,               -- 'Agenda Tech Brasil' (exibido no site)
@@ -32,7 +32,7 @@ CREATE TABLE gold.sources (
 -- ---------------------------------------------------------------------
 -- 2) categories: temas (IA, Dados, Cloud, Web, Segurança)
 -- ---------------------------------------------------------------------
-CREATE TABLE gold.categories (
+CREATE TABLE IF NOT EXISTS gold.categories (
     id          smallint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     slug        text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9-]+$'),
     name        text NOT NULL UNIQUE,
@@ -42,7 +42,7 @@ CREATE TABLE gold.categories (
 -- ---------------------------------------------------------------------
 -- 3) opportunities: eventos, hackathons, bootcamps etc.
 -- ---------------------------------------------------------------------
-CREATE TABLE gold.opportunities (
+CREATE TABLE IF NOT EXISTS gold.opportunities (
     id                     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  
     -- origem
@@ -81,13 +81,13 @@ CREATE TABLE gold.opportunities (
     CONSTRAINT ck_opportunity_dates CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date)
 );
  
-CREATE INDEX ix_opportunities_start_date ON gold.opportunities (start_date);
-CREATE INDEX ix_opportunities_deadline   ON gold.opportunities (registration_deadline);
+CREATE INDEX IF NOT EXISTS ix_opportunities_start_date ON gold.opportunities (start_date);
+CREATE INDEX IF NOT EXISTS ix_opportunities_deadline   ON gold.opportunities (registration_deadline);
  
 -- ---------------------------------------------------------------------
 -- 4) associação N:N oportunidade x categoria
 -- ---------------------------------------------------------------------
-CREATE TABLE gold.opportunity_categories (
+CREATE TABLE IF NOT EXISTS gold.opportunity_categories (
     opportunity_id  bigint   NOT NULL REFERENCES gold.opportunities (id) ON DELETE CASCADE,
     category_id     smallint NOT NULL REFERENCES gold.categories (id),
     PRIMARY KEY (opportunity_id, category_id)
@@ -97,7 +97,7 @@ CREATE TABLE gold.opportunity_categories (
 -- 5) status calculado na hora da consulta (nunca fica velho no banco)
 --    "hoje" é o dia em São Paulo, não em UTC.
 -- ---------------------------------------------------------------------
-CREATE VIEW gold.opportunities_with_status AS
+CREATE OR REPLACE VIEW gold.opportunities_with_status AS
 SELECT
     o.*,
     CASE
@@ -120,12 +120,14 @@ FROM gold.opportunities o;
 -- ---------------------------------------------------------------------
 INSERT INTO gold.sources (code, name, source_type, collection_method, url) VALUES
     ('agenda_tech_brasil', 'Agenda Tech Brasil', 'eventos', 'api',
-     'https://agenda-tech-brasil-site.vercel.app/api/events');
+     'https://agenda-tech-brasil-site.vercel.app/api/events')
+ON CONFLICT (code) DO NOTHING;
  
 INSERT INTO gold.categories (slug, name, color_hex) VALUES
     ('ia',        'IA',        '#C084FC'),
     ('dados',     'Dados',     '#38BDF8'),
     ('cloud',     'Cloud',     '#60A5FA'),
     ('web',       'Web',       '#4ADE80'),
-    ('seguranca', 'Segurança', '#F87171');
+    ('seguranca', 'Segurança', '#F87171')
+ON CONFLICT (slug) DO NOTHING;
  

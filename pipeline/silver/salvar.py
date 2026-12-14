@@ -3,25 +3,13 @@
 A tabela é a mesma para todas as fontes; a coluna `fonte` diz de onde veio cada linha.
 """
 
+from pathlib import Path
+
 import psycopg
 
-CRIAR_TABELA = """
-CREATE SCHEMA IF NOT EXISTS silver;
-
-CREATE TABLE IF NOT EXISTS silver.eventos (
-    id_evento       text PRIMARY KEY,
-    fonte           text NOT NULL,
-    nome            text NOT NULL,
-    data_inicio     date,               -- nulo se a fonte não tiver nenhum dia válido
-    data_fim        date,
-    prazo_inscricao date,               -- nulo quando a fonte não informa; nunca inventar
-    cidade          text,
-    uf              text,
-    modalidade      text,
-    url_original    text,
-    coletado_em     timestamptz NOT NULL
-);
-"""
+# A estrutura da tabela mora só no arquivo SQL; aqui só apontamos para ele.
+# parents[2] sobe de pipeline/silver/salvar.py até a raiz do projeto.
+SQL_SCHEMA = Path(__file__).resolve().parents[2] / "sql" / "001_schema_silver.sql"
 
 COLUNAS = [
     "id_evento", "fonte", "nome", "data_inicio", "data_fim", "prazo_inscricao",
@@ -39,7 +27,7 @@ INSERIR = (
 
 def criar_tabela(conn: psycopg.Connection) -> None:
     """Cria o schema e a tabela se ainda não existirem (pode rodar sempre)."""
-    conn.execute(CRIAR_TABELA)
+    conn.execute(SQL_SCHEMA.read_text(encoding="utf-8"))
 
 
 def substituir_fonte(conn: psycopg.Connection, fonte: str, linhas: list[dict]) -> int:

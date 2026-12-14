@@ -2,6 +2,7 @@ import logging
 
 from pipeline.bronze.salvar import salvar_bronze
 from pipeline.db import conectar
+from pipeline.gold.carregar import carregar_gold
 from pipeline.ingestion.agenda_tech_brasil import buscar_eventos
 from pipeline.silver import agenda_tech_brasil as silver_agenda
 from pipeline.silver.salvar import criar_tabela, substituir_fonte
@@ -21,6 +22,11 @@ def main():
         criar_tabela(conn)
         total = substituir_fonte(conn, silver_agenda.FONTE, linhas)
     print(f"✓ Silver: {total} eventos gravados em silver.eventos")
+
+    # Silver -> Gold. Só chega aqui se tudo acima deu certo: qualquer erro
+    # antes levanta exceção e interrompe o main().
+    total_gold, n_testes = carregar_gold()
+    print(f"✓ Gold: {total_gold} linhas inseridas/atualizadas, {n_testes}/{n_testes} testes passaram")
 
 
 if __name__ == "__main__":

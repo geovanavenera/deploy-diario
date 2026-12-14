@@ -12,6 +12,7 @@ Regras no .claude/CLAUDE.md, seção "Regras da Silver".
 import hashlib
 import json
 import logging
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -92,14 +93,37 @@ def vazio_para_none(texto: str | None) -> str | None:
     return texto or None
 
 
-def montar_chave(nome: str, url: str | None, cidade: str | None, data_inicio: date | None) -> str:
-    """Chave determinística do evento: fonte + nome + url + cidade + data_inicio.
+def normalizar_para_chave(texto: str | None) -> str:
+    """Versão do texto usada SÓ na chave: minúsculas, sem acento, espaços únicos.
+
+    Assim "DEVPIRA Festival" e "DEVPIRA FESTIVAL" geram a mesma chave.
+    O valor gravado na Silver continua com acento e maiúsculas.
+    None ou texto vazio vira "".
+    """
+    if not texto:
+        return ""
+    # NFKD separa a letra do acento ("ã" -> "a" + "~"); depois descartamos o acento.
+    decomposto = unicodedata.normalize("NFKD", texto)
+    sem_acento = "".join(c for c in decomposto if not unicodedata.combining(c))
+    return " ".join(sem_acento.lower().split())
+
+
+def montar_chave(nome: str, cidade: str | None, data_inicio: date | None) -> str:
+    """Chave determinística do evento: fonte + nome + cidade + data_inicio.
 
     A fonte não tem id próprio, então a chave sai dos campos do evento.
+    A url não entra: a fonte às vezes cadastra o mesmo evento com dois links.
+    Nome e cidade passam por normalizar_para_chave, para que diferenças de
+    maiúsculas, acentos ou espaços não criem chaves diferentes.
     Os mesmos campos sempre geram a mesma chave, em qualquer coleta.
     O hash só encurta o texto, não muda a lógica.
     """
-    partes = [FONTE, nome, url or "", cidade or "", data_inicio.isoformat() if data_inicio else ""]
+    partes = [
+        FONTE,
+        normalizar_para_chave(nome),
+        normalizar_para_chave(cidade),
+        data_inicio.isoformat() if data_inicio else "",
+    ]
     texto = "|".join(partes)
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
 
@@ -115,10 +139,15 @@ def limpar(evento: dict, quando: datetime) -> dict:
     data_inicio, data_fim = montar_datas(evento)
     nome = evento["nome"].strip()
     url = vazio_para_none(evento.get("url"))
-    cidade = vazio_para_none(evento.get("cidade"))
+    # Às vezes a cidade vem com o local junto: "São Paulo · Frei Caneca".
+    # Ficamos só com a parte antes do " · ". A cidade pode não existir (None).
+    cidade = evento.get("cidade")
+    if cidade is not None:
+        cidade = cidade.split(" · ")[0]
+    cidade = vazio_para_none(cidade)
 
     return {
-        "id_evento": montar_chave(nome, url, cidade, data_inicio),
+        "id_evento": montar_chave(nome, cidade, data_inicio),
         "fonte": FONTE,
         "nome": nome,
         "data_inicio": data_inicio,

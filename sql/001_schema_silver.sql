@@ -1,6 +1,6 @@
 -- 001_schema_silver.sql
 -- Cria o schema "silver" e a tabela silver.eventos, se ainda não existirem.
--- Mesma estrutura de CRIAR_TABELA em pipeline/silver/salvar.py.
+-- Executado por criar_tabela() em pipeline/silver/salvar.py a cada rodada do pipeline.
 -- Pode rodar mais de uma vez: o IF NOT EXISTS não mexe no que já existe.
 
 -- Schema funciona como uma "pasta" dentro do banco: separa as tabelas da Silver das da Gold.

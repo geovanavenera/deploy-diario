@@ -1,0 +1,52 @@
+-- 003_carga_gold.sql
+-- Carga Silver -> Gold: lê silver.eventos e grava em gold.opportunities.
+-- Pode rodar todo dia: linha nova é inserida, linha existente só é
+-- atualizada se algum campo mudou (upsert). Nada é apagado.
+
+INSERT INTO gold.opportunities (
+    source_id, source_item_id, source_url,
+    title, opportunity_type,
+    start_date, end_date, registration_deadline,
+    modality, city, state,
+    collected_at
+)
+SELECT
+    s.id,                   -- traduz 'agenda_tech_brasil' -> id da fonte na Gold
+    e.id_evento,            -- a chave da Silver vira a chave da origem
+    e.url_original,
+    e.nome,
+    'evento',               -- a Agenda Tech Brasil só publica eventos
+    e.data_inicio,
+    e.data_fim,
+    e.prazo_inscricao,      -- nulo quando a fonte não informa: nunca inventar
+    e.modalidade,
+    e.cidade,
+    e.uf,
+    e.coletado_em
+FROM silver.eventos AS e
+JOIN gold.sources   AS s ON s.code = e.fonte
+
+-- Já existe (mesma fonte + mesmo id da origem)? Atualiza em vez de duplicar.
+-- EXCLUDED = a linha que tentamos inserir agora.
+ON CONFLICT (source_id, source_item_id) DO UPDATE SET
+    source_url            = EXCLUDED.source_url,
+    title                 = EXCLUDED.title,
+    start_date            = EXCLUDED.start_date,
+    end_date              = EXCLUDED.end_date,
+    registration_deadline = EXCLUDED.registration_deadline,
+    modality              = EXCLUDED.modality,
+    city                  = EXCLUDED.city,
+    state                 = EXCLUDED.state,
+    collected_at          = EXCLUDED.collected_at,
+    updated_at            = now()
+-- Só reescreve se algum dado do evento mudou; assim updated_at diz quando
+-- o evento mudou de verdade. IS DISTINCT FROM trata NULL = NULL como igual.
+WHERE (gold.opportunities.source_url, gold.opportunities.title,
+       gold.opportunities.start_date, gold.opportunities.end_date,
+       gold.opportunities.registration_deadline, gold.opportunities.modality,
+       gold.opportunities.city, gold.opportunities.state)
+      IS DISTINCT FROM
+      (EXCLUDED.source_url, EXCLUDED.title,
+       EXCLUDED.start_date, EXCLUDED.end_date,
+       EXCLUDED.registration_deadline, EXCLUDED.modality,
+       EXCLUDED.city, EXCLUDED.state);
