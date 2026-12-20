@@ -49,19 +49,19 @@ Eles checam datas invertidas, duplicados, campos obrigatórios, Silver e Gold em
 ## 🧭 Decisões
 
 <details>
-<summary><b>🚫 Nunca inventar dado</b></summary>
+<summary><b> Nunca inventar dado</b></summary>
 
 O que a fonte não informa (prazo de inscrição, estado) fica vazio. Toda oportunidade guarda a fonte e o link original. A Silver guarda o que a fonte mandou; a limpeza para exibição é toda na Gold.
 </details>
 
 <details>
-<summary><b>📅 Quando um evento "já aconteceu"</b></summary>
+<summary><b> Quando um evento "já aconteceu"</b></summary>
 
 Quando a data de fim (ou, sem fim, a de início) é anterior a hoje, no fuso de São Paulo. Evento em andamento continua na lista, com `em_andamento = true`.
 </details>
 
 <details>
-<summary><b>🏙️ Cidades com acento e UF</b></summary>
+<summary><b> Cidades com acento e UF</b></summary>
 
 A tabela `gold.ref_cidades` traduz o nome que chega para o nome de exibição:
 
@@ -75,7 +75,7 @@ A UF que a fonte já manda nunca é trocada. Cidade fora do mapa fica como veio 
 </details>
 
 <details>
-<summary><b>🔁 Mesmo evento em duas fontes</b></summary>
+<summary><b> Mesmo evento em duas fontes</b></summary>
 
 As duas linhas ficam na Gold; o site mostra uma só (`gold.vw_oportunidades_unicas`).
 
@@ -86,7 +86,7 @@ As duas linhas ficam na Gold; o site mostra uma só (`gold.vw_oportunidades_unic
 </details>
 
 <details>
-<summary><b>💾 Silver com upsert</b></summary>
+<summary><b> Silver com upsert</b></summary>
 
 Evento novo entra, evento existente é atualizado, nada é apagado. Assim um evento que sai da página da fonte (porque já aconteceu) continua no histórico.
 </details>
