@@ -3,7 +3,8 @@
 Etapas:
 1. rodar_carga:   executa sql/003_carga_gold.sql (upsert em gold.opportunities).
 2. rodar_testes:  executa cada consulta de sql/testes/; zero linhas = passou.
-3. carregar_gold: faz 1 e 2 numa transação só. Se algum teste falhar,
+3. rodar_avisos:  executa cada consulta de sql/avisos/; só registra no log, nunca falha.
+4. carregar_gold: faz 1, 2 e 3 numa transação só. Se algum teste falhar,
                   a carga é desfeita e a Gold fica como estava.
 """
 
@@ -19,6 +20,7 @@ from pipeline.db import conectar
 PASTA_SQL = Path(__file__).resolve().parents[2] / "sql"
 SQL_CARGA = PASTA_SQL / "003_carga_gold.sql"
 PASTA_TESTES = PASTA_SQL / "testes"
+PASTA_AVISOS = PASTA_SQL / "avisos"
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +60,22 @@ def rodar_testes(conn: psycopg.Connection) -> list[tuple[str, int]]:
     return falhas
 
 
+def rodar_avisos(conn: psycopg.Connection) -> None:
+    """Roda cada consulta de sql/avisos/ e só registra no log. Nunca falha a carga.
+
+    Aviso é para o que precisa de atenção mas não é dado errado
+    (ex.: cidade nova que ainda não está no mapa de cidades).
+    """
+    for arquivo in sorted(PASTA_AVISOS.glob("*.sql")):
+        with conn.cursor() as cur:
+            cur.execute(arquivo.read_text(encoding="utf-8"))
+            linhas = cur.fetchall()
+        if linhas:
+            log.warning("⚠ %s: %d linhas: %s", arquivo.name, len(linhas), linhas)
+        else:
+            log.info("✓ aviso %s: nada a reportar", arquivo.name)
+
+
 def carregar_gold() -> tuple[int, int]:
     """Faz carga + testes numa transação só e devolve (linhas carregadas, total de testes).
 
@@ -70,6 +88,7 @@ def carregar_gold() -> tuple[int, int]:
         with conn.transaction():
             total = rodar_carga(conn)
             falhas = rodar_testes(conn)
+            rodar_avisos(conn)  # depois dos testes, enxergando a carga nova; só informa
             if falhas:
                 nomes = ", ".join(nome for nome, _ in falhas)
                 raise TestesFalharam(f"Testes da Gold falharam: {nomes}. Carga desfeita.")

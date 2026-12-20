@@ -2,6 +2,34 @@
 -- Views que o site lê. Só leitura: nenhuma tabela é criada, alterada ou apagada.
 -- Pode rodar sempre: CREATE OR REPLACE VIEW substitui a versão anterior.
 -- "Hoje" é sempre o dia em São Paulo, não em UTC.
+-- Depende do 006 (gold.normalizar) e do 008 (gold.sources.priority).
+
+-- ---------------------------------------------------------------------
+-- 0) Uma linha por evento, mesmo que ele venha de várias fontes. As linhas continuam
+--    todas em gold.opportunities; aqui só escolhemos qual o site mostra.
+--    Mesmo evento = nome + data de início + cidade, normalizados (a cidade já passou
+--    pelo mapa gold.ref_cidades na carga). Vence a fonte com menor priority.
+--    Calculado na consulta, como o status: se o evento sumir de uma fonte, a outra
+--    aparece sozinha. As views do site leem daqui, nunca direto da tabela.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE VIEW gold.vw_oportunidades_unicas AS
+SELECT *
+FROM (
+    SELECT o.*,
+           s.name AS source_name,
+           -- numera as linhas de cada evento: 1 = a da fonte de maior prioridade
+           ROW_NUMBER() OVER (
+               PARTITION BY gold.normalizar(o.title), o.start_date, gold.normalizar(o.city)
+               ORDER BY s.priority, o.id          -- o.id desempata
+           ) AS ordem_na_chave,
+           -- em quantas fontes o evento apareceu (2 = estava nas duas)
+           count(*) OVER (
+               PARTITION BY gold.normalizar(o.title), o.start_date, gold.normalizar(o.city)
+           ) AS qtd_fontes
+    FROM gold.opportunities_with_status AS o
+    JOIN gold.sources AS s ON s.id = o.source_id
+) AS x
+WHERE ordem_na_chave = 1;
 
 -- ---------------------------------------------------------------------
 -- 1) Lista de cards da página inicial: oportunidades que ainda não aconteceram.
@@ -26,13 +54,17 @@ SELECT
         ELSE NULLIF(concat_ws('/', o.city, o.state), '')
     END AS local_exibicao,
     o.source_url,
-    s.name AS source_name,
+    o.source_name,
     o.start_date - (now() AT TIME ZONE 'America/Sao_Paulo')::date AS dias_para_comecar,
     -- created_at só é preenchido no INSERT; a carga (003) nunca o altera.
     -- collected_at muda quando o evento é editado na fonte, por isso não serve aqui.
-    o.created_at >= now() - interval '3 days' AS is_new
-FROM gold.opportunities_with_status AS o
-JOIN gold.sources AS s ON s.id = o.source_id
+    o.created_at >= now() - interval '3 days' AS is_new,
+    -- true quando o evento já começou e ainda não terminou: o card mostra "acontecendo agora".
+    -- Fica no fim porque CREATE OR REPLACE VIEW só aceita colunas novas depois das antigas.
+    -- dias_para_comecar fica negativo nesses eventos (ex.: -1 no segundo dia), o que é verdade.
+    o.start_date <= (now() AT TIME ZONE 'America/Sao_Paulo')::date
+        AND o.ja_aconteceu IS NOT TRUE AS em_andamento
+FROM gold.vw_oportunidades_unicas AS o
 WHERE o.ja_aconteceu IS NOT TRUE
 ORDER BY o.start_date NULLS LAST, o.title;
 
@@ -60,20 +92,20 @@ SELECT
     o.days_to_deadline,
     o.start_date,
     o.source_url
-FROM gold.opportunities_with_status AS o
+FROM gold.vw_oportunidades_unicas AS o
 WHERE o.registration_deadline >= (now() AT TIME ZONE 'America/Sao_Paulo')::date
 ORDER BY o.registration_deadline, o.title;
 
 -- ---------------------------------------------------------------------
 -- 4) Números do topo da home: uma linha só.
---    novas_desde_ontem conta tudo o que entrou na Gold desde o início de
---    ontem (horário de São Paulo), pelo created_at.
+--    novas_desde_ontem conta os eventos (sem repetir entre fontes) que entraram
+--    na Gold desde o início de ontem (horário de São Paulo), pelo created_at.
 -- ---------------------------------------------------------------------
 CREATE OR REPLACE VIEW gold.vw_resumo_home AS
 SELECT
     (SELECT count(*) FROM gold.vw_proximas_oportunidades) AS total_futuras,
     (SELECT count(*)
-       FROM gold.opportunities
+       FROM gold.vw_oportunidades_unicas
       WHERE (created_at AT TIME ZONE 'America/Sao_Paulo')::date
             >= (now() AT TIME ZONE 'America/Sao_Paulo')::date - 1) AS novas_desde_ontem,
     (SELECT count(*) FROM gold.vw_prazos_acabando) AS inscricoes_abertas;

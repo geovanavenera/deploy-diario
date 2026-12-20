@@ -20,11 +20,16 @@ SELECT
     e.data_fim,
     e.prazo_inscricao,      -- nulo quando a fonte não informa: nunca inventar
     e.modalidade,
-    e.cidade,
-    e.uf,
+    COALESCE(ref.cidade, e.cidade),   -- nome com acento do mapa; fora do mapa, como veio
+    COALESCE(e.uf, ref.uf),           -- a UF da fonte nunca é trocada; sem UF, a do mapa
     e.coletado_em
 FROM silver.eventos AS e
 JOIN gold.sources   AS s ON s.code = e.fonte
+-- Mapa de cidades (sql/007). LEFT JOIN: cidade fora do mapa não some, fica como veio.
+-- A condição de UF evita trocar uma cidade homônima de outro estado.
+LEFT JOIN gold.ref_cidades AS ref
+       ON ref.cidade_chave = gold.normalizar(e.cidade)
+      AND (e.uf IS NULL OR e.uf = ref.uf)
 
 -- Já existe (mesma fonte + mesmo id da origem)? Atualiza em vez de duplicar.
 -- EXCLUDED = a linha que tentamos inserir agora.
