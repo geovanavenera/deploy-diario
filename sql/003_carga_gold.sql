@@ -15,7 +15,7 @@ SELECT
     e.id_evento,            -- a chave da Silver vira a chave da origem
     e.url_original,
     e.nome,
-    'evento',               -- a Agenda Tech Brasil só publica eventos
+    e.tipo,                 -- evento, hackathon... definido na Silver de cada fonte
     e.data_inicio,
     e.data_fim,
     e.prazo_inscricao,      -- nulo quando a fonte não informa: nunca inventar
@@ -31,6 +31,7 @@ JOIN gold.sources   AS s ON s.code = e.fonte
 ON CONFLICT (source_id, source_item_id) DO UPDATE SET
     source_url            = EXCLUDED.source_url,
     title                 = EXCLUDED.title,
+    opportunity_type      = EXCLUDED.opportunity_type,
     start_date            = EXCLUDED.start_date,
     end_date              = EXCLUDED.end_date,
     registration_deadline = EXCLUDED.registration_deadline,
@@ -42,11 +43,13 @@ ON CONFLICT (source_id, source_item_id) DO UPDATE SET
 -- Só reescreve se algum dado do evento mudou; assim updated_at diz quando
 -- o evento mudou de verdade. IS DISTINCT FROM trata NULL = NULL como igual.
 WHERE (gold.opportunities.source_url, gold.opportunities.title,
+       gold.opportunities.opportunity_type,
        gold.opportunities.start_date, gold.opportunities.end_date,
        gold.opportunities.registration_deadline, gold.opportunities.modality,
        gold.opportunities.city, gold.opportunities.state)
       IS DISTINCT FROM
       (EXCLUDED.source_url, EXCLUDED.title,
+       EXCLUDED.opportunity_type,
        EXCLUDED.start_date, EXCLUDED.end_date,
        EXCLUDED.registration_deadline, EXCLUDED.modality,
        EXCLUDED.city, EXCLUDED.state);

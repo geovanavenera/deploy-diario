@@ -120,7 +120,9 @@ FROM gold.opportunities o;
 -- ---------------------------------------------------------------------
 INSERT INTO gold.sources (code, name, source_type, collection_method, url) VALUES
     ('agenda_tech_brasil', 'Agenda Tech Brasil', 'eventos', 'api',
-     'https://agenda-tech-brasil-site.vercel.app/api/events')
+     'https://agenda-tech-brasil-site.vercel.app/api/events'),
+    -- code = o valor da coluna fonte na Silver; a carga (003) liga as duas por ele
+    ('dev_events', 'dev.events', 'eventos', 'ical', 'https://dev.events')
 ON CONFLICT (code) DO NOTHING;
  
 INSERT INTO gold.categories (slug, name, color_hex) VALUES

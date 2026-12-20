@@ -1,0 +1,52 @@
+name: Coleta diária
+
+on:
+  schedule:
+    - cron: "23 9 * * *"   # 9h23 UTC = 6h23 em Brasília (UTC-3)
+  workflow_dispatch:        # botão "Run workflow" para rodar na mão
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coleta-diaria
+  cancel-in-progress: false
+
+jobs:
+  coleta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Instalar o Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Instalar as bibliotecas
+        run: pip install -r requirements.txt
+
+      - name: Testes (pytest)
+        run: python -m pytest -q
+
+      - name: Rodar o pipeline
+        run: python -m pipeline.run
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Data da coleta (para o nome do artifact)
+        id: data
+        if: always()
+        run: echo "hoje=$(TZ=America/Sao_Paulo date +%F)" >> "$GITHUB_OUTPUT"
+
+      - name: Guardar a Bronze
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bronze-${{ steps.data.outputs.hoje }}-${{ github.run_id }}
+          path: data/bronze/
+          retention-days: 90
+          if-no-files-found: warn

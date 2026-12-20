@@ -158,6 +158,7 @@ def limpar(evento: dict, quando: datetime) -> dict:
         "modalidade": vazio_para_none(evento.get("tipo")),
         "url_original": url,
         "coletado_em": quando,
+        "tipo": "evento",  # a Agenda Tech Brasil só publica eventos
     }
 
 
@@ -185,12 +186,12 @@ def gerar_silver(caminho: Path | None = None) -> list[dict]:
 
 if __name__ == "__main__":
     from pipeline.db import conectar
-    from pipeline.silver.salvar import criar_tabela, substituir_fonte
+    from pipeline.silver.salvar import criar_tabela, gravar_fonte
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     silver = gerar_silver()
 
     with conectar() as conn:
         criar_tabela(conn)
-        total = substituir_fonte(conn, FONTE, silver)
+        total = gravar_fonte(conn, silver)
     print(f"✓ {total} eventos gravados em silver.eventos")

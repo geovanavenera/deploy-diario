@@ -8,8 +8,17 @@ load_dotenv()
 
 
 def conectar():
-    """Abre e devolve uma conexão com o banco do Neon."""
-    url = os.environ["DATABASE_URL"]
+    """Abre e devolve uma conexão com o banco do Neon.
+
+    No computador, DATABASE_URL vem do .env; no GitHub Actions, de um secret.
+    A URL nunca é impressa: ela contém a senha.
+    """
+    url = os.getenv("DATABASE_URL")
+    if not url:  # pega variável ausente e também vazia (secret criado sem valor)
+        raise RuntimeError(
+            "DATABASE_URL não está definida. No computador: crie o .env na raiz. "
+            "No GitHub Actions: crie o secret DATABASE_URL e passe no env do passo."
+        )
     return psycopg.connect(url)
 
 
