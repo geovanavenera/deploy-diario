@@ -1,80 +1,137 @@
-# Deploy Diário
+# 🚀 Deploy Diário
 
 [![Coleta diária](https://github.com/geovanavenera/deploy-diario/actions/workflows/coleta_diaria.yml/badge.svg)](https://github.com/geovanavenera/deploy-diario/actions/workflows/coleta_diaria.yml)
+![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
+![pytest](https://img.shields.io/badge/testes-pytest%20%2B%20SQL-0A9EDC?logo=pytest&logoColor=white)
 
-Agregador de oportunidades com prazo (eventos, hackathons, bootcamps) e, em breve, notícias de tecnologia para a comunidade dev brasileira. Projeto de portfólio de Engenharia de Dados.
+Agregador de oportunidades com prazo (eventos, hackathons, bootcamps) para a comunidade dev brasileira. Projeto de portfólio de Engenharia de Dados.
 
-## Arquitetura
+## 🏗️ Arquitetura
 
-Pipeline em camadas (medalhão), em Python, com banco PostgreSQL no [Neon](https://neon.tech):
-
-```
-fontes ──► Ingestão ──► Bronze ──► Silver ──► Gold ──► site
-           (busca)     (cru, em   (limpa,     (tabelas e views
-                        arquivo)   padroniza)  que o site lê)
+```mermaid
+flowchart LR
+    A[🌐 Fontes] --> B[📥 Ingestão]
+    B --> C[🥉 Bronze<br/>arquivos crus]
+    C --> D[🥈 Silver<br/>silver.eventos]
+    D --> E[🥇 Gold<br/>tabelas + views]
+    E --> F[💻 Site]
+    T{{🧪 Testes SQL}} -. protegem .-> E
 ```
 
 | Camada | Onde | O que faz |
 |---|---|---|
-| Ingestão | `pipeline/ingestion/` | Uma função por fonte: só busca e devolve o dado cru. |
-| Bronze | `data/bronze/<fonte>/<data>/` | Guarda a resposta crua de cada coleta (fora do git). |
-| Silver | `pipeline/silver/` → `silver.eventos` | Limpa, padroniza e grava com upsert: nada é apagado. |
-| Gold | `sql/003_carga_gold.sql` → `gold.*` | Tabelas e views do site. Só grava se os testes de qualidade passarem. |
+| 📥 Ingestão | `pipeline/ingestion/` | Busca o dado cru de cada fonte |
+| 🥉 Bronze | `data/bronze/<fonte>/<data>/` | Guarda cada coleta como veio (fora do git) |
+| 🥈 Silver | `pipeline/silver/` | Limpa e padroniza; grava com upsert, nunca apaga |
+| 🥇 Gold | `sql/003_carga_gold.sql` + views em `sql/004` | O que o site lê; só grava se os testes passarem |
 
-`pipeline/run.py` orquestra tudo. As fontes são independentes: se a coleta de uma falhar, a Silver dela é refeita com o que já está na Bronze e as outras seguem.
+As fontes são independentes: se uma cair, a Silver dela é refeita com a Bronze que já existe e as outras seguem.
 
-### Fontes
+## 📡 Fontes
 
-| Fonte | Como é coletada |
+| Fonte | Coleta | Filtro |
+|---|---|---|
+| [Agenda Tech Brasil](https://agenda-tech-brasil-site.js.org) | API JSON | todos os eventos |
+| [dev.events](https://dev.events) | páginas do Brasil + ICS de cada evento | só eventos no Brasil |
+
+## 🧪 Qualidade dos dados
+
+| | Onde | Se encontrar problema |
+|---|---|---|
+| ✅ Testes | `sql/testes/` | a carga da Gold é **desfeita** |
+| ⚠️ Avisos | `sql/avisos/` | só aparece no log |
+| 🐍 pytest | `tests/` | o pipeline nem roda (no Actions) |
+
+Os testes rodam **na mesma transação** da carga: dado ruim nunca chega ao site.
+Eles checam datas invertidas, duplicados, campos obrigatórios, Silver e Gold em sincronia e evento passado na lista do site.
+
+## 🧭 Decisões
+
+<details>
+<summary><b>🚫 Nunca inventar dado</b></summary>
+
+O que a fonte não informa (prazo de inscrição, estado) fica vazio. Toda oportunidade guarda a fonte e o link original. A Silver guarda o que a fonte mandou; a limpeza para exibição é toda na Gold.
+</details>
+
+<details>
+<summary><b>📅 Quando um evento "já aconteceu"</b></summary>
+
+Quando a data de fim (ou, sem fim, a de início) é anterior a hoje, no fuso de São Paulo. Evento em andamento continua na lista, com `em_andamento = true`.
+</details>
+
+<details>
+<summary><b>🏙️ Cidades com acento e UF</b></summary>
+
+A tabela `gold.ref_cidades` traduz o nome que chega para o nome de exibição:
+
+| chega | vira |
 |---|---|
-| [Agenda Tech Brasil](https://agenda-tech-brasil-site.js.org) | API JSON (histórico completo a cada coleta) |
-| [dev.events](https://dev.events) | Páginas do Brasil + arquivo ICS de cada evento; só eventos no Brasil |
+| `Sao Paulo` | São Paulo / SP |
+| `Brasilia` | Brasília / DF |
+| `Setor Leste Universitario` | Goiânia / GO |
 
-### Qualidade dos dados
+A UF que a fonte já manda nunca é trocada. Cidade fora do mapa fica como veio e gera um aviso.
+</details>
 
-- **Nunca inventar dado:** o que a fonte não informa (prazo de inscrição, estado) fica vazio.
-- Toda oportunidade guarda a fonte e o link original.
-- A carga da Gold e os testes de `sql/testes/` rodam **na mesma transação**: se algum teste encontrar problema (datas invertidas, duplicados, campos obrigatórios vazios, Silver e Gold fora de sincronia…), a carga é desfeita e a Gold fica como estava.
+<details>
+<summary><b>🔁 Mesmo evento em duas fontes</b></summary>
 
-## Como rodar
+As duas linhas ficam na Gold; o site mostra uma só (`gold.vw_oportunidades_unicas`).
 
-Pré-requisitos: Python 3.14 e um banco PostgreSQL (o projeto usa o Neon).
+- **Mesmo evento** = nome + data de início + cidade, normalizados.
+- **Vence** a fonte com menor `priority`: hoje o dev.events, que traz a data de fim real.
+
+**Caso conhecido:** o dev.events tem "Agile Trends 2027" e "Trends São Paulo 2027" na mesma data e cidade. Parecem o mesmo evento, mas os nomes são diferentes e juntar só por data + cidade uniria eventos distintos. Ficam os dois.
+</details>
+
+<details>
+<summary><b>💾 Silver com upsert</b></summary>
+
+Evento novo entra, evento existente é atualizado, nada é apagado. Assim um evento que sai da página da fonte (porque já aconteceu) continua no histórico.
+</details>
+
+## ▶️ Como rodar
 
 ```bash
-# 1. Ambiente virtual e bibliotecas
-python3 -m venv .venv
-source .venv/bin/activate
+# 1. Ambiente e bibliotecas
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# 2. Conexão com o banco: crie o arquivo .env na raiz (ele fica fora do git)
+# 2. Conexão: arquivo .env na raiz (fica fora do git)
 echo 'DATABASE_URL=postgresql://usuario:senha@host/banco?sslmode=require' > .env
 
-# 3. Estrutura do banco (uma vez): rode no seu banco, nesta ordem,
-#    sql/002_schema_gold.sql e sql/004_views_site.sql
-#    (a Silver, sql/001 e sql/005, é criada pelo próprio pipeline)
-
-# 4. Pipeline completo: coleta → Bronze → Silver → Gold + testes de qualidade
+# 3. Pipeline completo e testes
 python -m pipeline.run
-
-# 5. Testes
 python -m pytest
 ```
 
-O teste `tests/test_silver_upsert.py` usa o banco de verdade (e desfaz tudo no fim); sem `DATABASE_URL` ele é pulado.
+<details>
+<summary><b>🗄️ Preparar o banco (uma vez)</b></summary>
 
-## Execução diária
+Rode no banco, nesta ordem:
 
-O workflow [`.github/workflows/coleta_diaria.yml`](.github/workflows/coleta_diaria.yml) roda o pipeline no GitHub Actions **todo dia às 6h23 (horário de Brasília)** e também pelo botão **Run workflow**:
+| # | Arquivo | Cria |
+|---|---|---|
+| 1 | `sql/002_schema_gold.sql` | tabelas da Gold e fontes |
+| 2 | `sql/006_normalizar.sql` | extensão `unaccent` e `gold.normalizar()` |
+| 3 | `sql/007_ref_cidades.sql` | mapa de cidades |
+| 4 | `sql/008_fontes_prioridade.sql` | prioridade das fontes |
+| 5 | `sql/004_views_site.sql` | views do site |
 
-1. instala o Python e as bibliotecas;
-2. roda o `pytest`;
-3. roda `python -m pipeline.run`, com a URL do banco vinda do secret `DATABASE_URL`;
-4. guarda a Bronze do dia como artifact por 90 dias (mesmo se algo falhar).
+A Silver (`001` e `005`) é criada pelo próprio pipeline.
+</details>
 
-## Próximos passos
+## ⏰ Execução diária
 
-- [x] Agendar a execução diária (GitHub Actions)
-- [ ] Juntar eventos repetidos entre fontes
+O workflow [`coleta_diaria.yml`](.github/workflows/coleta_diaria.yml) roda no GitHub Actions **todo dia às 6h23 (Brasília)** ou pelo botão **Run workflow**:
+
+`pytest` → `python -m pipeline.run` (banco via secret `DATABASE_URL`) → Bronze do dia guardada como artifact por 90 dias.
+
+## 🗺️ Próximos passos
+
+- [x] Agendar a execução diária
+- [x] Juntar eventos repetidos entre fontes
 - [ ] API (FastAPI) lendo a Gold e o site
 - [ ] Fontes de notícias (RSS) e Luma
 - [ ] dbt para as transformações e Docker
